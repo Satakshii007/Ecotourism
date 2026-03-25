@@ -50,20 +50,7 @@ exports.generateItinerary = async (req, res) => {
         }
 
         const prompt = `Generate a ${days}-day eco-friendly itinerary for ${destination}. 
-        Focus on sustainable travel, local culture, and low-impact activities.
-        Format the response in JSON with the following structure:
-        {
-          "title": "Itinerary Title",
-          "summary": "A short summary",
-          "days": [
-            {
-              "day": 1,
-              "title": "Day Title",
-              "activities": ["Activity 1", "Activity 2"]
-            }
-          ]
-        }
-        Do not wrap the JSON in markdown blocks (e.g. no \`\`\`json). Return ONLY valid JSON.`;
+        Focus on sustainable travel, local culture, and low-impact activities.`;
 
         const ai = getAIClient();
 
@@ -72,15 +59,44 @@ exports.generateItinerary = async (req, res) => {
             contents: prompt,
             config: {
                 temperature: 0.6,
+                responseMimeType: "application/json",
+                responseSchema: {
+                    type: "OBJECT",
+                    properties: {
+                        title: { type: "STRING" },
+                        summary: { type: "STRING" },
+                        days: {
+                            type: "ARRAY",
+                            items: {
+                                type: "OBJECT",
+                                properties: {
+                                    day: { type: "INTEGER" },
+                                    title: { type: "STRING" },
+                                    activities: {
+                                        type: "ARRAY",
+                                        items: { type: "STRING" }
+                                    }
+                                },
+                                required: ["day", "title", "activities"]
+                            }
+                        }
+                    },
+                    required: ["title", "summary", "days"]
+                }
             }
         });
 
-        const jsonString = response.text.replace(/```json/g, '').replace(/```/g, '').trim();
-        const itineraryData = JSON.parse(jsonString);
+        // The response text is guaranteed to be valid JSON by the model due to responseSchema
+        const itineraryData = JSON.parse(response.text);
 
         res.json({ itinerary: itineraryData });
     } catch (error) {
         console.error('Error generating itinerary:', error);
+        
+        // Handle specific API key errors gracefully
+        if (error.message && error.message.includes('API key')) {
+             return res.status(500).json({ error: 'AI Error: Invalid or missing API key. Please check your .env file and restart the server.' });
+        }
         res.status(500).json({ error: 'Failed to generate itinerary. Please try again.' });
     }
 };
